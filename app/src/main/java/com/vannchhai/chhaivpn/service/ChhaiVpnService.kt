@@ -106,7 +106,6 @@ class ChhaiVpnService : VpnService() {
                 coreController = controller
                 controller.startLoop(xrayJson, 0)
 
-
                 val builder = Builder()
                     .setSession("ChhaiVPN - ${profile.name}")
                     .setMtu(1500)
