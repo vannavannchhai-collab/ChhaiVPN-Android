@@ -1,0 +1,86 @@
+name: Build ChhaiVPN Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Download Xray & HevSocks5Tunnel AARs
+        run: |
+          mkdir -p app/libs
+          echo "Fetching latest AndroidLibXrayLite (libv2ray.aar)..."
+          XRAY_URL=$(curl -s https://api.github.com/repos/2dust/AndroidLibXrayLite/releases/latest \
+            | grep -oE 'https://[^"]+libv2ray\.aar' | head -n 1)
+          echo "XRAY_URL=$XRAY_URL"
+          curl -fL "$XRAY_URL" -o app/libs/libv2ray.aar
+
+          echo "Fetching latest hev-socks5-tunnel.aar..."
+          HEV_URL=$(curl -s https://api.github.com/repos/heiher/hev-socks5-tunnel/releases/latest \
+            | grep -oE 'https://[^"]+hev-socks5-tunnel\.aar' | head -n 1)
+          echo "HEV_URL=$HEV_URL"
+          curl -fL "$HEV_URL" -o app/libs/hev-socks5-tunnel.aar
+          ls -lh app/libs/
+
+      - name: Generate Release Keystore
+        run: |
+          keytool -genkeypair -v \
+            -keystore release.keystore \
+            -alias chhaivpn \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass chhaivpn123 -keypass chhaivpn123 \
+            -dname "CN=ChhaiVPN, OU=Mobile, O=Vannchhai, L=PhnomPenh, C=KH"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.11.1
+
+      - name: Build Debug & Release APKs
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/release.keystore
+          KEYSTORE_PASSWORD: chhaivpn123
+          KEY_ALIAS: chhaivpn
+          KEY_PASSWORD: chhaivpn123
+        run: |
+          gradle assembleDebug assembleRelease --no-daemon
+
+      - name: Upload Debug APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChhaiVPN-Debug-APK
+          path: app/build/outputs/apk/debug/*.apk
+
+      - name: Upload Release APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChhaiVPN-Release-APK
+          path: app/build/outputs/apk/release/*.apk
+
+      - name: Publish GitHub Release on Tag
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/apk/debug/*.apk
