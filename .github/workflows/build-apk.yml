@@ -31,16 +31,10 @@ jobs:
         run: |
           mkdir -p app/libs
           echo "Fetching latest AndroidLibXrayLite (libv2ray.aar)..."
-          XRAY_URL=$(curl -s https://api.github.com/repos/2dust/AndroidLibXrayLite/releases/latest \
-            | grep -oE 'https://[^"]+libv2ray\.aar' | head -n 1)
-          echo "XRAY_URL=$XRAY_URL"
-          curl -fL "$XRAY_URL" -o app/libs/libv2ray.aar
+          curl -fL --retry 3 "https://github.com/2dust/AndroidLibXrayLite/releases/latest/download/libv2ray.aar" -o app/libs/libv2ray.aar
 
           echo "Fetching latest hev-socks5-tunnel.aar..."
-          HEV_URL=$(curl -s https://api.github.com/repos/heiher/hev-socks5-tunnel/releases/latest \
-            | grep -oE 'https://[^"]+hev-socks5-tunnel\.aar' | head -n 1)
-          echo "HEV_URL=$HEV_URL"
-          curl -fL "$HEV_URL" -o app/libs/hev-socks5-tunnel.aar
+          curl -fL --retry 3 "https://github.com/heiher/hev-socks5-tunnel/releases/latest/download/hev-socks5-tunnel.aar" -o app/libs/hev-socks5-tunnel.aar
           ls -lh app/libs/
 
       - name: Generate Release Keystore
