@@ -226,21 +226,16 @@ class VpnViewModel(application: Application) : AndroidViewModel(application) {
                     if (server.network.equals("ws", ignoreCase = true)) {
                         val wsHost = server.host.ifBlank { sniHost }
                         val wsPath = server.path.ifBlank { "/" }
-                        val req = buildString {
-                            append("GET ").append(wsPath).append(" HTTP/1.1
-")
-                            append("Host: ").append(wsHost).append("
-")
-                            append("Upgrade: websocket
-")
-                            append("Connection: Upgrade
-")
-                            append("Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==
-")
-                            append("Sec-WebSocket-Version: 13
-
-")
-                        }
+                        val req = listOf(
+                            "GET $wsPath HTTP/1.1",
+                            "Host: $wsHost",
+                            "Upgrade: websocket",
+                            "Connection: Upgrade",
+                            "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==",
+                            "Sec-WebSocket-Version: 13",
+                            "",
+                            ""
+                        ).joinToString(String(charArrayOf(13.toChar(), 10.toChar())))
                         sslSocket.outputStream.write(req.toByteArray(Charsets.UTF_8))
                         sslSocket.outputStream.flush()
 
