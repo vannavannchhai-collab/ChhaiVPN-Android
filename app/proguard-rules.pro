@@ -1,0 +1,5 @@
+-keep class libv2ray.** { *; }
+-dontwarn libv2ray.**
+-keep class hev.htproxy.** { *; }
+-dontwarn hev.htproxy.**
+-keep class com.vannchhai.chhaivpn.model.** { *; }
