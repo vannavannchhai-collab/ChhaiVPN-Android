@@ -4,13 +4,17 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.vannchhai.chhaivpn.core.ConfigParser
+import com.vannchhai.chhaivpn.core.XrayConfigGenerator
 import com.vannchhai.chhaivpn.data.BuiltInServers
 import com.vannchhai.chhaivpn.data.VpnRepository
 import com.vannchhai.chhaivpn.model.AppSettings
+import com.vannchhai.chhaivpn.model.ConnectionState
 import com.vannchhai.chhaivpn.model.ServerProfile
 import com.vannchhai.chhaivpn.service.ChhaiVpnService
 import com.vannchhai.chhaivpn.service.VpnStateManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,9 +22,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.BufferedReader
+import java.io.InputStreamReader
 import java.net.InetSocketAddress
+import java.net.Proxy
 import java.net.Socket
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SNIHostName
+import javax.net.ssl.SSLParameters
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.SSLSocketFactory
 
 class VpnViewModel(application: Application) : AndroidViewModel(application) {
     private val repo = VpnRepository(application)
@@ -162,11 +173,19 @@ class VpnViewModel(application: Application) : AndroidViewModel(application) {
         _isTestingPing.value = true
         viewModelScope.launch {
             val current = _servers.value
+            val activeId = _selectedServerId.value
+            val isConnected = connectionState.value == ConnectionState.CONNECTED
             val tested = withContext(Dispatchers.IO) {
                 current.map { server ->
-                    val ping = measureTcpPing(server.address, server.port)
-                    server.copy(pingMs = ping)
-                }
+                    async {
+                        val ping = if (isConnected && server.id == activeId) {
+                            measureHttp204ViaProxy().let { if (it > 0) it else measureRealServerPing(server) }
+                        } else {
+                            measureRealServerPing(server)
+                        }
+                        server.copy(pingMs = ping)
+                    }
+                }.awaitAll()
             }
             _servers.value = tested
             repo.saveServers(tested)
@@ -174,11 +193,68 @@ class VpnViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun measureTcpPing(host: String, port: Int): Int {
+    private fun measureHttp204ViaProxy(): Int {
+        return runCatching {
+            val proxyClient = OkHttpClient.Builder()
+                .proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", XrayConfigGenerator.HTTP_PORT)))
+                .connectTimeout(3, TimeUnit.SECONDS)
+                .readTimeout(3, TimeUnit.SECONDS)
+                .build()
+            val req = Request.Builder().url("https://www.gstatic.com/generate_204").build()
+            val start = System.currentTimeMillis()
+            proxyClient.newCall(req).execute().use { resp ->
+                if (resp.code in 200..299) (System.currentTimeMillis() - start).toInt() else -1
+            }
+        }.getOrDefault(-1)
+    }
+
+    private fun measureRealServerPing(server: ServerProfile): Int {
         return runCatching {
             val start = System.currentTimeMillis()
-            Socket().use { socket ->
-                socket.connect(InetSocketAddress(host, port), 2500)
+            if (server.security.equals("tls", ignoreCase = true)) {
+                val sniHost = server.sni.ifBlank { server.host.ifBlank { server.address } }
+                Socket().use { rawSocket ->
+                    rawSocket.connect(InetSocketAddress(server.address, server.port), 2500)
+                    rawSocket.soTimeout = 2500
+                    val sslFactory = SSLSocketFactory.getDefault() as SSLSocketFactory
+                    val sslSocket = sslFactory.createSocket(rawSocket, sniHost, server.port, true) as SSLSocket
+                    sslSocket.sslParameters = SSLParameters().apply {
+                        serverNames = listOf(SNIHostName(sniHost))
+                    }
+                    sslSocket.startHandshake()
+
+                    if (server.network.equals("ws", ignoreCase = true)) {
+                        val wsHost = server.host.ifBlank { sniHost }
+                        val wsPath = server.path.ifBlank { "/" }
+                        val req = buildString {
+                            append("GET ").append(wsPath).append(" HTTP/1.1
+")
+                            append("Host: ").append(wsHost).append("
+")
+                            append("Upgrade: websocket
+")
+                            append("Connection: Upgrade
+")
+                            append("Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==
+")
+                            append("Sec-WebSocket-Version: 13
+
+")
+                        }
+                        sslSocket.outputStream.write(req.toByteArray(Charsets.UTF_8))
+                        sslSocket.outputStream.flush()
+
+                        val statusLine = BufferedReader(InputStreamReader(sslSocket.inputStream)).readLine().orEmpty()
+                        val code = statusLine.split(" ").getOrNull(1)?.toIntOrNull() ?: 0
+                        if (code in listOf(502, 503, 520, 521, 522, 523, 524)) {
+                            return -1
+                        }
+                    }
+                }
+            } else {
+                Socket().use { socket ->
+                    socket.connect(InetSocketAddress(server.address, server.port), 2500)
+                }
             }
             (System.currentTimeMillis() - start).toInt()
         }.getOrDefault(-1)
