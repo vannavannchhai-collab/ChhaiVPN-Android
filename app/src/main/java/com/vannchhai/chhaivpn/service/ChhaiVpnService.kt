@@ -96,15 +96,16 @@ class ChhaiVpnService : VpnService() {
 
                 Libv2ray.initCoreEnv(filesDir.absolutePath, "")
                 val controller = Libv2ray.newCoreController(object : CoreCallbackHandler {
-                    override fun startup(): Int = 0
-                    override fun shutdown(): Int {
+                    override fun startup(): Long = 0L
+                    override fun shutdown(): Long {
                         serviceScope.launch { stopVpn() }
-                        return 0
+                        return 0L
                     }
-                    override fun onEmitStatus(p0: Int, p1: String?): Int = 0
+                    override fun onEmitStatus(p0: Long, p1: String?): Long = 0L
                 })
                 coreController = controller
-                controller.startLoop(xrayJson)
+                controller.startLoop(xrayJson, 0)
+
 
                 val builder = Builder()
                     .setSession("ChhaiVPN - ${profile.name}")
