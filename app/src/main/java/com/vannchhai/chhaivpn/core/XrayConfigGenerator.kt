@@ -84,7 +84,16 @@ object XrayConfigGenerator {
         if (settings.routingMode == RoutingMode.BYPASS_LAN) {
             rules.add(JsonObject().apply {
                 addProperty("type", "field")
-                add("ip", JsonArray().apply { add("geoip:private") })
+                add("ip", JsonArray().apply {
+                    add("10.0.0.0/8")
+                    add("172.16.0.0/12")
+                    add("192.168.0.0/16")
+                    add("127.0.0.0/8")
+                    add("169.254.0.0/16")
+                    add("::1/128")
+                    add("fc00::/7")
+                    add("fe80::/10")
+                })
                 addProperty("outboundTag", "direct")
             })
         }
