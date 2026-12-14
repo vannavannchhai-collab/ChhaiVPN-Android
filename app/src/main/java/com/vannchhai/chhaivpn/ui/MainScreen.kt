@@ -22,11 +22,14 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -70,14 +73,24 @@ fun MainScreen(
     LaunchedEffect(uiMessage, lastError) {
         val msg = uiMessage ?: lastError
         if (msg != null) {
-            snackbarHostState.showSnackbar(msg)
+            snackbarHostState.showSnackbar(msg, withDismissAction = true)
             viewModel.clearMessage()
         }
     }
 
     Scaffold(
         containerColor = ObsidianBg,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = {
+            SnackbarHost(snackbarHostState) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    containerColor = CardSurface,
+                    contentColor = TextPrimary,
+                    actionColor = ElectricCyan,
+                    dismissActionContentColor = TextMuted
+                )
+            }
+        },
         bottomBar = {
             NavigationBar(
                 containerColor = CardSurface,
@@ -87,7 +100,7 @@ fun MainScreen(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
                     icon = { Icon(Icons.Rounded.Shield, contentDescription = null) },
-                    label = { Text("ទំព័រដើម") },
+                    label = { Text("ទំព័រដើម", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = ElectricCyan,
                         selectedTextColor = ElectricCyan,
@@ -100,7 +113,7 @@ fun MainScreen(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
                     icon = { Icon(Icons.Rounded.Dns, contentDescription = null) },
-                    label = { Text("ម៉ាស៊ីនមេ") },
+                    label = { Text("ម៉ាស៊ីនមេ", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = ElectricCyan,
                         selectedTextColor = ElectricCyan,
@@ -113,7 +126,7 @@ fun MainScreen(
                     selected = selectedTab == 2,
                     onClick = { selectedTab = 2 },
                     icon = { Icon(Icons.Rounded.Tune, contentDescription = null) },
-                    label = { Text("ការកំណត់") },
+                    label = { Text("ការកំណត់", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = ElectricCyan,
                         selectedTextColor = ElectricCyan,
@@ -234,231 +247,259 @@ fun HomeTab(
         label = "btnScale"
     )
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text(
-                    text = "ChhaiVPN",
-                    color = TextPrimary,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "ប្រព័ន្ធ Xray • VLESS / Reality / CDN",
-                    color = TextMuted,
-                    fontSize = 12.sp
-                )
-            }
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isCompactHeight = maxHeight < 620.dp
+        val isNarrowWidth = maxWidth < 360.dp
+        val outerOrbSize = if (isCompactHeight) 196.dp else 242.dp
+        val innerOrbSize = if (isCompactHeight) 132.dp else 160.dp
+        val iconSize = if (isCompactHeight) 42.dp else 52.dp
+        val hPadding = if (isNarrowWidth) 14.dp else 20.dp
 
-            Surface(
-                color = orbColor.copy(alpha = 0.16f),
-                shape = RoundedCornerShape(50),
-                border = BorderStroke(1.dp, orbColor.copy(alpha = 0.45f))
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(orbColor.copy(alpha = if (isConnected || isConnecting) dotAlpha else 1f))
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = when (state) {
-                            ConnectionState.CONNECTED -> "បានភ្ជាប់សុវត្ថិភាព"
-                            ConnectionState.CONNECTING -> "កំពុងភ្ជាប់..."
-                            ConnectionState.DISCONNECTING -> "កំពុងផ្តាច់..."
-                            ConnectionState.DISCONNECTED -> "មិនទាន់ភ្ជាប់"
-                        },
-                        color = orbColor,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-        }
-
-        Spacer(Modifier.weight(1f))
-
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.size(250.dp)
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val center = Offset(size.width / 2f, size.height / 2f)
-                val baseRadius = size.minDimension * 0.34f
-
-                if (isConnected || isConnecting) {
-                    for (wave in 0..1) {
-                        val p = (rippleProgress + wave * 0.5f) % 1f
-                        val r = baseRadius + p * (size.minDimension * 0.16f)
-                        drawCircle(
-                            color = orbColor.copy(alpha = (1f - p) * 0.38f),
-                            radius = r,
-                            center = center,
-                            style = Stroke(width = 2.dp.toPx())
-                        )
-                    }
-                }
-
-                rotate(orbitAngle, pivot = center) {
-                    val arcRadius = baseRadius + 14.dp.toPx()
-                    drawArc(
-                        brush = Brush.sweepGradient(
-                            listOf(
-                                Color.Transparent,
-                                orbColor.copy(alpha = 0.85f),
-                                ElectricCyan.copy(alpha = 0.6f),
-                                Color.Transparent
-                            )
-                        ),
-                        startAngle = 0f,
-                        sweepAngle = 220f,
-                        useCenter = false,
-                        topLeft = Offset(center.x - arcRadius, center.y - arcRadius),
-                        size = androidx.compose.ui.geometry.Size(arcRadius * 2, arcRadius * 2),
-                        style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
-                    )
-                }
-
-                rotate(-orbitAngle * 1.4f, pivot = center) {
-                    val innerR = baseRadius + 6.dp.toPx()
-                    drawArc(
-                        color = orbColor.copy(alpha = 0.45f),
-                        startAngle = 40f,
-                        sweepAngle = 110f,
-                        useCenter = false,
-                        topLeft = Offset(center.x - innerR, center.y - innerR),
-                        size = androidx.compose.ui.geometry.Size(innerR * 2, innerR * 2),
-                        style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
-                    )
-                    drawArc(
-                        color = orbColor.copy(alpha = 0.45f),
-                        startAngle = 220f,
-                        sweepAngle = 110f,
-                        useCenter = false,
-                        topLeft = Offset(center.x - innerR, center.y - innerR),
-                        size = androidx.compose.ui.geometry.Size(innerR * 2, innerR * 2),
-                        style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
-                    )
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .size(164.dp)
-                    .scale(buttonScale)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.radialGradient(
-                            listOf(Color(0xFF1A284D), CardSurface)
-                        )
-                    )
-                    .border(2.5.dp, orbColor, CircleShape)
-                    .clickable(onClick = onPowerClick),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        imageVector = Icons.Rounded.PowerSettingsNew,
-                        contentDescription = "ភ្ជាប់ VPN",
-                        tint = orbColor,
-                        modifier = Modifier.size(52.dp)
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = when (state) {
-                            ConnectionState.CONNECTED -> formatDuration(stats.connectedSeconds)
-                            ConnectionState.CONNECTING -> "កំពុងភ្ជាប់..."
-                            ConnectionState.DISCONNECTING -> "កំពុងផ្តាច់..."
-                            ConnectionState.DISCONNECTED -> "ចុចដើម្បីភ្ជាប់"
-                        },
-                        color = TextPrimary,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-
-        Spacer(Modifier.weight(1f))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            StatCard(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Rounded.ArrowDownward,
-                accentColor = ElectricCyan,
-                label = "ល្បឿនទាញយក",
-                speed = formatSpeed(stats.downloadSpeedBps),
-                total = "សរុប៖ ${formatBytes(stats.totalDownloadBytes)}",
-                history = stats.downloadHistory
-            )
-            StatCard(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Rounded.ArrowUpward,
-                accentColor = NeonEmerald,
-                label = "ល្បឿនបង្ហោះ",
-                speed = formatSpeed(stats.uploadSpeedBps),
-                total = "សរុប៖ ${formatBytes(stats.totalUploadBytes)}",
-                history = stats.uploadHistory
-            )
-        }
-
-        Spacer(Modifier.height(14.dp))
-
-        Surface(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onOpenServers),
-            color = CardSurface,
-            shape = RoundedCornerShape(18.dp),
-            border = BorderStroke(1.dp, CardBorder)
+                .heightIn(min = maxHeight)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = hPadding, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = activeServer?.flag ?: "🌐",
-                    fontSize = 28.sp
-                )
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 10.dp)
+                ) {
                     Text(
-                        text = activeServer?.name ?: "ជ្រើសរើសម៉ាស៊ីនមេ",
+                        text = "ChhaiVPN",
                         color = TextPrimary,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 15.sp,
+                        fontSize = if (isNarrowWidth) 20.sp else 24.sp,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = activeServer?.let { "${it.protocol.label} • ${it.network.uppercase()} • ${it.security.uppercase()}" }
-                            ?: "ចុចដើម្បីបន្ថែមម៉ាស៊ីនមេ",
+                        text = "ប្រព័ន្ធ Xray • VLESS / Reality / CDN",
                         color = TextMuted,
-                        fontSize = 12.sp
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                Icon(
-                    imageVector = Icons.Rounded.ChevronRight,
-                    contentDescription = null,
-                    tint = TextMuted
-                )
+
+                Surface(
+                    color = orbColor.copy(alpha = 0.16f),
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(1.dp, orbColor.copy(alpha = 0.45f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(orbColor.copy(alpha = if (isConnected || isConnecting) dotAlpha else 1f))
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = when (state) {
+                                ConnectionState.CONNECTED -> "បានភ្ជាប់"
+                                ConnectionState.CONNECTING -> "កំពុងភ្ជាប់..."
+                                ConnectionState.DISCONNECTING -> "កំពុងផ្តាច់..."
+                                ConnectionState.DISCONNECTED -> "មិនទាន់ភ្ជាប់"
+                            },
+                            color = orbColor,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(outerOrbSize)
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val center = Offset(size.width / 2f, size.height / 2f)
+                    val baseRadius = size.minDimension * 0.34f
+
+                    if (isConnected || isConnecting) {
+                        for (wave in 0..1) {
+                            val p = (rippleProgress + wave * 0.5f) % 1f
+                            val r = baseRadius + p * (size.minDimension * 0.16f)
+                            drawCircle(
+                                color = orbColor.copy(alpha = (1f - p) * 0.38f),
+                                radius = r,
+                                center = center,
+                                style = Stroke(width = 2.dp.toPx())
+                            )
+                        }
+                    }
+
+                    rotate(orbitAngle, pivot = center) {
+                        val arcRadius = baseRadius + 14.dp.toPx()
+                        drawArc(
+                            brush = Brush.sweepGradient(
+                                listOf(
+                                    Color.Transparent,
+                                    orbColor.copy(alpha = 0.85f),
+                                    ElectricCyan.copy(alpha = 0.6f),
+                                    Color.Transparent
+                                )
+                            ),
+                            startAngle = 0f,
+                            sweepAngle = 220f,
+                            useCenter = false,
+                            topLeft = Offset(center.x - arcRadius, center.y - arcRadius),
+                            size = androidx.compose.ui.geometry.Size(arcRadius * 2, arcRadius * 2),
+                            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                    }
+
+                    rotate(-orbitAngle * 1.4f, pivot = center) {
+                        val innerR = baseRadius + 6.dp.toPx()
+                        drawArc(
+                            color = orbColor.copy(alpha = 0.45f),
+                            startAngle = 40f,
+                            sweepAngle = 110f,
+                            useCenter = false,
+                            topLeft = Offset(center.x - innerR, center.y - innerR),
+                            size = androidx.compose.ui.geometry.Size(innerR * 2, innerR * 2),
+                            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                        drawArc(
+                            color = orbColor.copy(alpha = 0.45f),
+                            startAngle = 220f,
+                            sweepAngle = 110f,
+                            useCenter = false,
+                            topLeft = Offset(center.x - innerR, center.y - innerR),
+                            size = androidx.compose.ui.geometry.Size(innerR * 2, innerR * 2),
+                            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(innerOrbSize)
+                        .scale(buttonScale)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.radialGradient(
+                                listOf(Color(0xFF1A284D), CardSurface)
+                            )
+                        )
+                        .border(2.5.dp, orbColor, CircleShape)
+                        .clickable(onClick = onPowerClick),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            imageVector = Icons.Rounded.PowerSettingsNew,
+                            contentDescription = "ភ្ជាប់ VPN",
+                            tint = orbColor,
+                            modifier = Modifier.size(iconSize)
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = when (state) {
+                                ConnectionState.CONNECTED -> formatDuration(stats.connectedSeconds)
+                                ConnectionState.CONNECTING -> "កំពុងភ្ជាប់..."
+                                ConnectionState.DISCONNECTING -> "កំពុងផ្តាច់..."
+                                ConnectionState.DISCONNECTED -> "ចុចដើម្បីភ្ជាប់"
+                            },
+                            color = TextPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    StatCard(
+                        modifier = Modifier.weight(1f),
+                        icon = Icons.Rounded.ArrowDownward,
+                        accentColor = ElectricCyan,
+                        label = "ល្បឿនទាញយក",
+                        speed = formatSpeed(stats.downloadSpeedBps),
+                        total = "សរុប៖ ${formatBytes(stats.totalDownloadBytes)}",
+                        history = stats.downloadHistory
+                    )
+                    StatCard(
+                        modifier = Modifier.weight(1f),
+                        icon = Icons.Rounded.ArrowUpward,
+                        accentColor = NeonEmerald,
+                        label = "ល្បឿនបង្ហោះ",
+                        speed = formatSpeed(stats.uploadSpeedBps),
+                        total = "សរុប៖ ${formatBytes(stats.totalUploadBytes)}",
+                        history = stats.uploadHistory
+                    )
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenServers),
+                    color = CardSurface,
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, CardBorder)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = activeServer?.flag ?: "🌐",
+                            fontSize = 26.sp
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = activeServer?.name ?: "ជ្រើសរើសម៉ាស៊ីនមេ",
+                                color = TextPrimary,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 15.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = activeServer?.let { "${it.protocol.label} • ${it.network.uppercase()} • ${it.security.uppercase()}" }
+                                    ?: "ចុចដើម្បីបន្ថែមម៉ាស៊ីនមេ",
+                                color = TextMuted,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = TextMuted
+                        )
+                    }
+                }
             }
         }
     }
@@ -480,20 +521,20 @@ fun StatCard(
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, CardBorder)
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, contentDescription = null, tint = accentColor, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(label, color = TextMuted, fontSize = 11.sp, maxLines = 1)
+                Icon(icon, contentDescription = null, tint = accentColor, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(5.dp))
+                Text(label, color = TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(6.dp))
-            Text(speed, color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            Text(total, color = TextMuted, fontSize = 11.sp)
+            Text(speed, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(total, color = TextMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(8.dp))
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(22.dp)
+                    .height(20.dp)
             ) {
                 val maxVal = (history.maxOrNull() ?: 1f).coerceAtLeast(1024f)
                 val stepX = size.width / (history.size - 1).coerceAtLeast(1)
@@ -542,10 +583,15 @@ fun ServersTab(
             Text(
                 text = "ម៉ាស៊ីនមេ (${servers.size})",
                 color = TextPrimary,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp)
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 FilledTonalIconButton(
                     onClick = onRefreshServers,
                     colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = CardSurface)
@@ -569,11 +615,12 @@ fun ServersTab(
                 Button(
                     onClick = { showImportDialog = true },
                     colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianBg),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("បន្ថែម", fontWeight = FontWeight.Bold)
+                    Text("បន្ថែម", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -637,6 +684,8 @@ fun ServersTab(
                                 color = pingColor,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 8.dp)
                             )
                         }
@@ -659,7 +708,10 @@ fun ServersTab(
                 Text("បន្ថែមម៉ាស៊ីនមេ (VLESS / VMess / Trojan)", color = TextPrimary)
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.verticalScroll(rememberScrollState())
+                ) {
                     OutlinedButton(
                         onClick = {
                             val clip = clipboard.getText()?.text.orEmpty()
@@ -716,6 +768,7 @@ fun SettingsTab(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -737,7 +790,7 @@ fun SettingsTab(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
                         Text("រំលងបណ្តាញក្នុងស្រុក (Bypass LAN)", color = TextPrimary, fontWeight = FontWeight.Medium)
                         Text("ប្រើអ៊ីនធឺណិតផ្ទាល់សម្រាប់ឧបករណ៍ Wi-Fi ក្នុងស្រុក", color = TextMuted, fontSize = 12.sp)
                     }
@@ -756,7 +809,7 @@ fun SettingsTab(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
                         Text("បើកដំណើរការ IPv6", color = TextPrimary, fontWeight = FontWeight.Medium)
                         Text("បញ្ជូនចរាចរណ៍ IPv6 ឆ្លងកាត់ VPN", color = TextMuted, fontSize = 12.sp)
                     }
@@ -770,12 +823,15 @@ fun SettingsTab(
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("ម៉ាស៊ីនមេ DNS (កំពុងប្រើ៖ ${settings.dnsServer})", color = TextPrimary, fontWeight = FontWeight.Medium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         listOf("1.1.1.1", "8.8.8.8", "9.9.9.9").forEach { dns ->
                             FilterChip(
                                 selected = settings.dnsServer == dns,
                                 onClick = { onUpdate(settings.copy(dnsServer = dns)) },
-                                label = { Text(dns, fontSize = 12.sp) }
+                                label = { Text(dns, fontSize = 12.sp, maxLines = 1, softWrap = false) }
                             )
                         }
                     }
