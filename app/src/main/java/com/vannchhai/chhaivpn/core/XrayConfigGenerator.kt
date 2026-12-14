@@ -11,9 +11,13 @@ import com.vannchhai.chhaivpn.model.VpnProtocol
 object XrayConfigGenerator {
     const val SOCKS_PORT = 10808
     const val HTTP_PORT = 10809
+    private const val PLAIN_VLESS_RELAY_PORT = 10810
     private val gson = GsonBuilder().setPrettyPrinting().create()
 
     fun generate(profile: ServerProfile, settings: AppSettings): String {
+        val needsPlainVlessRelay = profile.protocol == VpnProtocol.VLESS &&
+            (profile.security.isBlank() || profile.security.equals("none", ignoreCase = true))
+
         val root = JsonObject()
 
         root.add("log", JsonObject().apply {
@@ -66,10 +70,23 @@ object XrayConfigGenerator {
                 addProperty("listen", "127.0.0.1")
                 addProperty("protocol", "http")
             })
+            if (needsPlainVlessRelay) {
+                add(JsonObject().apply {
+                    addProperty("tag", "vless-plain-relay")
+                    addProperty("port", PLAIN_VLESS_RELAY_PORT)
+                    addProperty("listen", "127.0.0.1")
+                    addProperty("protocol", "dokodemo-door")
+                    add("settings", JsonObject().apply {
+                        addProperty("address", profile.address)
+                        addProperty("port", profile.port)
+                        addProperty("network", "tcp,udp")
+                    })
+                })
+            }
         })
 
         root.add("outbounds", JsonArray().apply {
-            add(buildProxyOutbound(profile))
+            add(buildProxyOutbound(profile, needsPlainVlessRelay))
             add(JsonObject().apply {
                 addProperty("tag", "direct")
                 addProperty("protocol", "freedom")
@@ -81,6 +98,13 @@ object XrayConfigGenerator {
         })
 
         val rules = JsonArray()
+        if (needsPlainVlessRelay) {
+            rules.add(JsonObject().apply {
+                addProperty("type", "field")
+                add("inboundTag", JsonArray().apply { add("vless-plain-relay") })
+                addProperty("outboundTag", "direct")
+            })
+        }
         if (settings.routingMode == RoutingMode.BYPASS_LAN) {
             rules.add(JsonObject().apply {
                 addProperty("type", "field")
@@ -111,10 +135,12 @@ object XrayConfigGenerator {
         return gson.toJson(root)
     }
 
-    private fun buildProxyOutbound(p: ServerProfile): JsonObject {
+    private fun buildProxyOutbound(p: ServerProfile, useLocalRelay: Boolean): JsonObject {
         val outbound = JsonObject().apply {
             addProperty("tag", "proxy")
         }
+        val targetAddress = if (useLocalRelay) "127.0.0.1" else p.address
+        val targetPort = if (useLocalRelay) PLAIN_VLESS_RELAY_PORT else p.port
 
         when (p.protocol) {
             VpnProtocol.VLESS -> {
@@ -122,8 +148,8 @@ object XrayConfigGenerator {
                 outbound.add("settings", JsonObject().apply {
                     add("vnext", JsonArray().apply {
                         add(JsonObject().apply {
-                            addProperty("address", p.address)
-                            addProperty("port", p.port)
+                            addProperty("address", targetAddress)
+                            addProperty("port", targetPort)
                             add("users", JsonArray().apply {
                                 add(JsonObject().apply {
                                     addProperty("id", p.uuidOrPassword)
@@ -222,7 +248,7 @@ object XrayConfigGenerator {
                 "ws" -> {
                     add("wsSettings", JsonObject().apply {
                         addProperty("path", p.path.ifBlank { "/" })
-                        val wsHost = p.host.ifBlank { p.sni }
+                        val wsHost = p.host.ifBlank { p.sni.ifBlank { p.address } }
                         if (wsHost.isNotBlank()) {
                             add("headers", JsonObject().apply {
                                 addProperty("Host", wsHost)
