@@ -44,6 +44,7 @@ object ConfigParser {
         val port = if (uri.port > 0) uri.port else 443
         val params = parseQuery(uri.rawQuery)
         val name = uri.fragment?.let { decodeUrl(it) }?.ifBlank { "$host:$port" } ?: "$host:$port"
+        val defaultSec = if (port == 443) "tls" else "none"
 
         return ServerProfile(
             name = name,
@@ -52,7 +53,7 @@ object ConfigParser {
             port = port,
             uuidOrPassword = uuid,
             network = params["type"] ?: "tcp",
-            security = params["security"] ?: "none",
+            security = params["security"]?.ifBlank { defaultSec } ?: defaultSec,
             sni = params["sni"] ?: params["peer"] ?: "",
             host = params["host"] ?: "",
             path = params["path"]?.let { decodeUrl(it) } ?: "/",
@@ -160,26 +161,21 @@ object ConfigParser {
 
     private fun decodeBase64(value: String): String {
         val normalized = value.replace('-', '+').replace('_', '/')
-        val padded = when (normalized.length % 4) {
-            2 -> "$normalized=="
-            3 -> "$normalized="
-            else -> normalized
-        }
+        val padded = normalized.padEnd((normalized.length + 3) / 4 * 4, '=')
         return String(Base64.decode(padded, Base64.DEFAULT), Charsets.UTF_8)
     }
 
-    fun inferFlag(name: String): String {
+    private fun inferFlag(name: String): String {
         val lower = name.lowercase()
         return when {
-            "sg" in lower || "singapore" in lower -> "🇸🇬"
-            "jp" in lower || "japan" in lower || "tokyo" in lower || "osaka" in lower -> "🇯🇵"
-            "us" in lower || "usa" in lower || "america" in lower -> "🇺🇸"
-            "kh" in lower || "cambodia" in lower || "phnom" in lower -> "🇰🇭"
-            "hk" in lower || "hong" in lower -> "🇭🇰"
-            "kr" in lower || "korea" in lower || "seoul" in lower -> "🇰🇷"
-            "de" in lower || "germany" in lower -> "🇩🇪"
-            "uk" in lower || "london" in lower -> "🇬🇧"
-            "cf" in lower || "cloudflare" in lower || "cdn" in lower -> "☁️"
+            lower.contains("sg") || lower.contains("singapore") || name.contains("សិង្ហបុរី") -> "🇸🇬"
+            lower.contains("jp") || lower.contains("tokyo") || lower.contains("japan") -> "🇯🇵"
+            lower.contains("hk") || lower.contains("hong") -> "🇭🇰"
+            lower.contains("us") || lower.contains("america") || lower.contains("san jose") -> "🇺🇸"
+            lower.contains("de") || lower.contains("frankfurt") || lower.contains("germany") -> "🇩🇪"
+            lower.contains("kh") || lower.contains("cambodia") || name.contains("ខ្មែរ") -> "🇰🇭"
+            lower.contains("th") || lower.contains("bangkok") -> "🇹🇭"
+            lower.contains("vn") || lower.contains("vietnam") -> "🇻🇳"
             else -> "🌐"
         }
     }
